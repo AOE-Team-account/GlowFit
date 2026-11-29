@@ -1,0 +1,13 @@
+{
+  "name": "GlowFit",
+  "short_name": "GlowFit",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffe3ea",
+  "theme_color": "#ffe3ea",
+  "icons": [
+    { "src": "glowfit-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "glowfit-icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
