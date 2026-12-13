@@ -252,6 +252,9 @@ html[data-mode=dark] .btn.ghost{background:var(--card);color:var(--ink)}
 .adv-moves{max-height:30vh;overflow:auto;margin:8px 0}
 .adv-go{background:var(--card);padding:8px 0 2px}
 .adv-panel input:disabled{opacity:.6;background:var(--soft2)}
+.adv-more{color:var(--mut)}
+.hero-actions{margin:2px 0 0}
+.hero-actions .demo-link{font-weight:800}
 @media (max-width:420px){
   .adv-int{grid-template-columns:1fr}
 }
@@ -2266,16 +2269,9 @@ function advState(){
     stretchRest:clampInt(src.stretchRest,0,120,d.stretchRest)
   };
 }
-function mainMet(style){
-  if(style==='hiit')return MET.hiit;
-  if(style==='cardio')return MET.cardio;
-  if(style==='both')return (MET.cardio+MET.pilates)/2;
-  if(style==='seat')return MET.pilates*.7;
-  return MET.pilates;
-}
+function kcalFactor(intensity){return [.9,1,1.1][intensity-1]||1}
 function kcalSteps(steps,intensity){
-  const f=[.9,1,1.1][intensity-1]||1;
-  return steps.reduce((sum,s)=>sum+s.secs*metOf(s.ex)*kgNow()/3600,0)*f;
+  return steps.reduce((sum,s)=>sum+s.secs*metOf(s.ex)*kgNow()/3600,0)*kcalFactor(intensity);
 }
 function fitCount(total,work,rest){
   total=Math.round(Number(total)||0);
@@ -2361,15 +2357,183 @@ function measureBlocks(steps){
   });
   return m;
 }
-function guessMainCount(a){
-  const w=fitCount(a.warmTotal,a.warmWork,a.warmRest).reduce((x,s)=>x+s,0);
-  const s=fitCount(a.stretchTotal,a.stretchWork,a.stretchRest).reduce((x,n)=>x+n,0);
-  const f=[.9,1,1.1][a.intensity-1]||1,kg=kgNow(),seatMul=a.style==='seat'?0.7:1;
-  const other=w*MET.warm*seatMul*kg/3600*f+s*MET.stretch*seatMul*kg/3600*f;
-  const per=mainMet(a.style)*kg/3600*f*Math.max(5,a.work);
-  const need=a.kcal-other;
-  if(!(per>0))return 1;
-  return Math.max(1,Math.min(120,Math.round(need/per)));
+function fasterPool(pool,kcalGap,intensity){
+  if(pool.length<2||!(kcalGap>0))return pool;
+  const ranked=pool.slice().sort((a,b)=>metOf(b)-metOf(a)||(a.id<b.id?-1:1));
+  const f=kcalFactor(intensity),kg=kgNow();
+  const mid=metOf(ranked[Math.floor((ranked.length-1)/2)]);
+  const best=metOf(ranked[0]);
+  const secs=kcalGap/(mid*kg/3600*f||1e-9);
+  if(!(secs>40*60)||!(best>mid*1.15))return pool;
+  let keep=ranked.filter(e=>metOf(e)>=best*0.8-1e-9);
+  if(keep.length<4)keep=ranked.slice(0,Math.min(6,ranked.length));
+  return keep.length?keep:pool;
+}
+function secsForRaw(raw,per,f,target,maxSecs){
+  if(!(per>0)||!(maxSecs>=1))return null;
+  const ideal=(target/f-raw)/per;
+  let best=null,dist=Infinity;
+  for(let s=1;s<=maxSecs;s++){
+    if(Math.round((raw+s*per)*f)!==target)continue;
+    const d=Math.abs(s-ideal);
+    if(d<dist){best=s;dist=d}
+  }
+  return best;
+}
+function rawSum(steps){return steps.reduce((a,s)=>a+s.secs*metOf(s.ex)*kgNow()/3600,0)}
+function trimToKcal(steps,intensity,target){
+  const f=kcalFactor(intensity);
+  let guard=0;
+  while(steps.length&&Math.round(rawSum(steps)*f)>target&&guard++<steps.length+2){
+    const last=steps[steps.length-1],per=metOf(last.ex)*kgNow()/3600,base=rawSum(steps)-last.secs*per;
+    const hit=secsForRaw(base,per,f,target,last.secs);
+    if(hit){last.secs=hit;return}
+    if(steps.length===1){
+      let best=1,err=Infinity;
+      for(let s=1;s<=Math.max(1,last.secs);s++){
+        const e=Math.abs(Math.round((base+s*per)*f)-target);
+        if(e<err){err=e;best=s}
+      }
+      last.secs=best;return;
+    }
+    steps.pop();
+  }
+}
+function lockTarget(steps,intensity,target,work){
+  const f=kcalFactor(intensity);
+  if(!steps.length||Math.round(rawSum(steps)*f)===target)return;
+  const hi=Math.max(1,work|0);
+  for(let i=steps.length-1;i>=0&&i>=steps.length-4;i--){
+    const s=steps[i],per=metOf(s.ex)*kgNow()/3600,base=rawSum(steps)-s.secs*per;
+    const hit=secsForRaw(base,per,f,target,Math.max(hi,s.secs));
+    if(hit){s.secs=hit;return}
+  }
+  const s=steps[steps.length-1],per=metOf(s.ex)*kgNow()/3600,base=rawSum(steps)-s.secs*per;
+  let best=s.secs,err=Math.abs(Math.round(rawSum(steps)*f)-target);
+  for(let sec=1;sec<=Math.max(hi,s.secs);sec++){
+    const e=Math.abs(Math.round((base+sec*per)*f)-target);
+    if(e<err){err=e;best=sec}
+  }
+  s.secs=best;
+}
+function buildCalorieWorkout(day,a){
+  const Z=zonesList(),lv=a.style==='flow'?Math.min(a.intensity,2):a.intensity,sty=styleOf();
+  const seed=['advcal',day,a.style,a.intensity,a.kcal,a.work,a.rest,a.breakDur,a.warmTotal,a.warmWork,a.warmRest,a.stretchTotal,a.stretchWork,a.stretchRest,Z.join(),S.flex,sty,S.weights?'w':'',Math.round(kgNow()*10)].join('|');
+  const rng=mulberry(hash(seed)),used=new Set();
+  let zi=Z.length?Math.floor(rng()*Z.length):0;
+  const take=(pool,count)=>{
+    const out=[];
+    for(let i=0;i<count&&pool.length;i++){
+      const e=pickEx(pool,Z[zi++%Z.length]||Z[0],used,rng,lv,sty);
+      if(!e)break;
+      used.add(e.family||e.id);
+      out.push(e);
+    }
+    return out;
+  };
+  const f=kcalFactor(a.intensity);
+  const warmSecs=fitCount(a.warmTotal,a.warmWork,a.warmRest);
+  const stretchSecs=fitCount(a.stretchTotal,a.stretchWork,a.stretchRest);
+  const warmMoves=take(warmPool(a.style==='seat'),warmSecs.length);
+  const stretchMoves=take(stretchPool(a.style==='seat',a.intensity),stretchSecs.length).sort((x,y)=>(POSR[x.pos]||0)-(POSR[y.pos]||0));
+  const fixed=[];
+  warmMoves.forEach((ex,i)=>fixed.push({ex,secs:warmSecs[i]||a.warmWork,warm:true,stretch:false}));
+  stretchMoves.forEach((ex,i)=>fixed.push({ex,secs:stretchSecs[i]||a.stretchWork,warm:false,stretch:true}));
+  if(Math.round(rawSum(fixed)*f)>a.kcal)trimToKcal(fixed,a.intensity,a.kcal);
+  const main=[];
+  const curRaw=()=>rawSum(fixed)+main.reduce((sum,m)=>sum+m.secs*metOf(m.ex)*kgNow()/3600,0);
+  if(Math.round(curRaw()*f)<a.kcal){
+    let pool=poolFor(a.style,a.intensity);
+    if(pool.length<4){
+      const seat=a.style==='seat';
+      const spare=X.filter(e=>okEq(e)&&e.c[0]!=='warm'&&e.c[0]!=='stretch'&&!!e.seat===seat);
+      if(spare.length>pool.length)pool=spare;
+    }
+    pool=fasterPool(pool,a.kcal-curRaw()*f,a.intensity);
+    const uniq=new Set(pool.map(e=>e.id)).size,want=Math.min(8,Math.max(1,uniq)),seen=new Set();
+    let spins=0;
+    while(seen.size<want&&pool.length&&spins++<want*8){
+      const e=pickEx(pool,Z[zi++%Z.length]||Z[0],used,rng,lv,sty);
+      if(!e||seen.has(e.id)){if(seen.size>=uniq)break;continue}
+      seen.add(e.id);used.add(e.family||e.id);
+    }
+    let circuit=orderMoves([...seen].map(id=>byId[id]).filter(Boolean),a.style);
+    if(!circuit.length&&pool[0])circuit=[pool[0]];
+    if(circuit.length){
+      const roundRaw=circuit.reduce((sum,ex)=>sum+metOf(ex)*kgNow()/3600*a.work,0);
+      let maxR=0;
+      if(roundRaw>0){
+        maxR=Math.floor((((a.kcal+0.5)/f)-curRaw())/roundRaw);
+        if(!Number.isFinite(maxR)||maxR<0)maxR=0;
+        if(maxR>8000)maxR=8000;
+        while(maxR>0&&Math.round((curRaw()+maxR*roundRaw)*f)>a.kcal)maxR--;
+      }
+      for(let r=0;r<maxR;r++)circuit.forEach(ex=>main.push({ex,secs:a.work}));
+      while(main.length&&Math.round(curRaw()*f)>a.kcal){
+        for(let i=0;i<circuit.length&&main.length;i++)main.pop();
+      }
+      let guard=0;
+      while(Math.round(curRaw()*f)<a.kcal&&guard++<circuit.length+8){
+        const raw=curRaw();
+        const ex=circuit[main.length%circuit.length];
+        const per=metOf(ex)*kgNow()/3600;
+        if(!(per>0))break;
+        if(Math.round((raw+a.work*per)*f)<=a.kcal){main.push({ex,secs:a.work});continue}
+        const hit=secsForRaw(raw,per,f,a.kcal,a.work);
+        if(hit){main.push({ex,secs:hit});break}
+        const prev=main[main.length-1];
+        let placed=false;
+        if(prev){
+          const pPer=metOf(prev.ex)*kgNow()/3600,base0=raw-prev.secs*pPer;
+          for(let cut=1;cut<prev.secs&&!placed;cut++){
+            const b=base0+(prev.secs-cut)*pPer;
+            for(let k=0;k<circuit.length&&!placed;k++){
+              const ex2=circuit[k],per2=metOf(ex2)*kgNow()/3600,s2=secsForRaw(b,per2,f,a.kcal,a.work);
+              if(!s2)continue;
+              prev.secs-=cut;main.push({ex:ex2,secs:s2});placed=true;
+            }
+          }
+        }
+        if(placed)break;
+        let bestS=1,bestErr=Infinity;
+        for(let s=1;s<=a.work;s++){
+          const eAbs=Math.abs(Math.round((raw+s*per)*f)-a.kcal);
+          if(eAbs<bestErr){bestErr=eAbs;bestS=s}
+        }
+        main.push({ex,secs:bestS});
+        break;
+      }
+    }
+  }
+  const warmFixed=fixed.filter(s=>s.warm),stretchFixed=fixed.filter(s=>s.stretch),steps=[];
+  const pushTimed=(moves,tag)=>{
+    moves.forEach((item,i)=>{
+      const last=i===moves.length-1;
+      steps.push({ex:item.ex,secs:item.secs,rest:last?0:(tag==='warm'?a.warmRest:a.stretchRest),brk:false,section:false,warm:tag==='warm',stretch:tag==='stretch',round:1,rounds:1});
+    });
+  };
+  pushTimed(warmFixed,'warm');
+  const ids=[];
+  for(const m of main){if(!ids.includes(m.ex.id))ids.push(m.ex.id);if(ids.length>=8)break}
+  const circuitLen=Math.max(1,ids.length||1),rounds=Math.ceil(main.length/circuitLen)||1;
+  main.forEach((item,i)=>{
+    const last=i===main.length-1,roundBreak=!last&&circuitLen>0&&(i+1)%circuitLen===0;
+    steps.push({ex:item.ex,secs:item.secs,rest:last?0:(roundBreak?a.breakDur:a.rest),brk:!!(roundBreak&&a.breakDur>0),section:false,warm:false,stretch:false,round:Math.floor(i/circuitLen)+1,rounds});
+  });
+  pushTimed(stretchFixed,'stretch');
+  const link=idx=>{
+    const s=steps[idx];
+    if(!s||idx>=steps.length-1||!(a.breakDur>0))return;
+    s.rest=a.breakDur;s.brk=true;s.section=true;
+  };
+  if(warmFixed.length&&steps.length>warmFixed.length)link(warmFixed.length-1);
+  if(stretchFixed.length&&main.length)link(warmFixed.length+main.length-1);
+  lockTarget(steps,a.intensity,a.kcal,a.work);
+  const blocks=measureBlocks(steps);
+  const total=steps.reduce((sum,s,i)=>sum+s.secs+(i<steps.length-1?(s.rest||0):0),0);
+  const info=TYPES[a.style]||TYPES.cardio;
+  const kcal=Math.round(kcalSteps(steps,a.intensity));
+  return {day,type:a.style,title:info.n,steps,total,mins:Math.max(1,Math.round(total/60)),kcal,zones:Z,covered:[...new Set(steps.flatMap(s=>s.ex.z))].filter(z=>Z.includes(z)),work:a.work,rest:a.rest,advanced:true,level:a.intensity,stretchIncluded:stretchFixed.length>0,mainSecs:blocks.main,blocks,overTarget:Math.abs(kcal-a.kcal)>3,capped:false};
 }
 function assembleAdvanced(day,a,n){
   const Z=zonesList(),lv=a.style==='flow'?Math.min(a.intensity,2):a.intensity,sty=styleOf();
@@ -2427,24 +2591,44 @@ function assembleAdvanced(day,a,n){
 }
 function buildAdvanced(day){
   const a=advState();
-  let n=a.drive==='kcal'?guessMainCount(a):countForBudget(a.duration*60,a.work,a.rest,a.breakDur);
-  let wo=assembleAdvanced(day,a,n);
-  if(a.drive==='kcal'){
-    const seen=new Set([n]);
-    for(let i=0;i<6;i++){
-      const main=wo.steps.filter(s=>!s.warm&&!s.stretch);
-      const mainK=kcalSteps(main,a.intensity);
-      const want=a.kcal-(wo.kcal-mainK);
-      if(main.length<=1&&want<=mainK)break;
-      if(Math.abs(wo.kcal-a.kcal)<=Math.max(12,a.kcal*.08))break;
-      let n2=Math.max(1,Math.min(120,Math.round(main.length*want/Math.max(.5,mainK))));
-      if(n2===n)n2=wo.kcal<a.kcal?Math.min(120,n+1):Math.max(1,n-1);
-      if(seen.has(n2))break;
-      seen.add(n2);n=n2;wo=assembleAdvanced(day,a,n);
-    }
-    wo.overTarget=wo.kcal>a.kcal*1.12&&wo.steps.filter(s=>!s.warm&&!s.stretch).length<=2;
-  }else wo.capped=wo.mainSecs<a.duration*60*.75;
+  if(a.drive==='kcal')return buildCalorieWorkout(day,a);
+  const wo=assembleAdvanced(day,a,countForBudget(a.duration*60,a.work,a.rest,a.breakDur));
+  wo.capped=wo.mainSecs<a.duration*60*.75;
   return wo;
+}
+function splitPreview(steps,head,tail){
+  const keep=head+tail;
+  if(steps.length<=keep)return {before:steps,after:[],hidden:0};
+  return {before:steps.slice(0,head),after:steps.slice(-tail),hidden:steps.length-keep};
+}
+function advMoveRows(steps){
+  const parts=splitPreview(steps,8,3);
+  const row=s=>{
+    const key=s.warm?'warm':s.stretch?'stretch':'main';
+    const label=key==='warm'?'Warm-up':key==='stretch'?'Stretch':'Main';
+    return `<div class="hrow" data-sec="${key}" data-secs="${s.secs}" data-rest="${s.rest||0}" data-id="${s.ex.id}"><span>${label} · ${esc(s.ex.n)}</span><b>${s.secs}s</b></div>`;
+  };
+  const more=parts.hidden?`<div class="hrow adv-more" data-more="${parts.hidden}"><span>+${parts.hidden} more moves</span></div>`:'';
+  return parts.before.map(row).join('')+more+parts.after.map(row).join('');
+}
+function snapshotCustom(wo,a){
+  return {v:1,type:wo.type,title:wo.title,style:a.style,drive:a.drive,intensity:a.intensity,level:wo.level,targetKcal:a.kcal,duration:a.duration,work:a.work,rest:a.rest,stretchIncluded:!!wo.stretchIncluded,zones:wo.zones,covered:wo.covered,steps:wo.steps.map(s=>({id:s.ex.id,secs:s.secs,rest:s.rest||0,brk:!!s.brk,section:!!s.section,warm:!!s.warm,stretch:!!s.stretch,round:s.round||1,rounds:s.rounds||1}))};
+}
+function hydrateCustom(p){
+  if(!p||p.v!==1||!Array.isArray(p.steps)||!p.steps.length)return null;
+  const steps=[];
+  for(const s of p.steps){
+    const ex=byId[s.id],secs=Math.round(Number(s.secs));
+    if(!ex||!(secs>0))return null;
+    steps.push({ex,secs,rest:Math.max(0,Math.round(Number(s.rest)||0)),brk:!!s.brk,section:!!s.section,warm:!!s.warm,stretch:!!s.stretch,round:s.round||1,rounds:s.rounds||1});
+  }
+  const intensity=[1,2,3].includes(+p.level)?+p.level:2;
+  const blocks=measureBlocks(steps);
+  const total=steps.reduce((sum,s,i)=>sum+s.secs+(i<steps.length-1?(s.rest||0):0),0);
+  const Z=Array.isArray(p.zones)&&p.zones.length?p.zones:zonesList();
+  const covered=Array.isArray(p.covered)?p.covered:[...new Set(steps.flatMap(s=>s.ex.z))].filter(z=>Z.includes(z));
+  const info=TYPES[p.type]||TYPES.cardio;
+  return {day:nextDay(),type:p.type||'cardio',title:p.title||info.n,steps,total,mins:Math.max(1,Math.round(total/60)),kcal:Math.round(kcalSteps(steps,intensity)),zones:Z,covered,work:p.work||40,rest:p.rest||15,advanced:true,custom:true,level:intensity,stretchIncluded:!!p.stretchIncluded,mainSecs:blocks.main,blocks,plan:p};
 }
 function advNum(id,label,help,val,min,max){
   return `<label>${label}<input id="${id}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" value="${val}">${help?`<span class="note">${help}</span>`:''}</label>`;
@@ -2453,7 +2637,7 @@ function advPanelHTML(){
   const a=advState();
   const styles=ADV_STYLES.map(s=>`<button type="button" class="${a.style===s.id?'on':''}" aria-pressed="${a.style===s.id}" data-a="advstyle" data-v="${s.id}"><b>${s.n}</b><small>${s.d}</small></button>`).join('');
   const ints=ADV_INT.map(s=>`<button type="button" class="${a.intensity===s.id?'on':''}" aria-pressed="${a.intensity===s.id}" data-a="advint" data-v="${s.id}"><b>${s.n}</b><small>${s.d}</small></button>`).join('');
-  return `<p class="note">Pick a duration to see the estimated burn, or switch to By calories and the main workout grows or shrinks to meet the target.</p>
+  return `<p class="note">Pick a duration to see the estimated burn, or switch to By calories and the workout matches that calorie target.</p>
   <div class="seg" role="group" aria-label="Workout length"><button type="button" class="${a.drive==='time'?'on':''}" aria-pressed="${a.drive==='time'}" data-a="advdrive" data-v="time">By duration</button><button type="button" class="${a.drive==='kcal'?'on':''}" aria-pressed="${a.drive==='kcal'}" data-a="advdrive" data-v="kcal">By calories</button></div>
   <div class="gf-fields" id="advKcalWrap"${a.drive==='kcal'?'':' hidden'}>${advNum('advKcal','Target calories','',a.kcal,40,2500)}</div>
   <div class="adv-sec">Workout style</div><div class="adv-styles">${styles}</div>
@@ -2478,7 +2662,7 @@ function advPanelHTML(){
     ${advNum('advStretchRest','Break between stretches (seconds)','',a.stretchRest,0,120)}
   </div>
   <div class="adv-sec">Workout moves</div><div class="adv-moves list" id="advmoves"></div>
-  <div class="adv-go"><div class="kc" id="advEst"></div><p class="note" id="advLine"></p><p class="note" id="advWarnK" hidden></p><p class="note" id="advWarnC" hidden></p><p class="note">Estimated burn uses the same rough calorie math as the player.</p><button class="btn" type="button" data-a="advstart">Start this workout</button></div>`;
+  <div class="adv-go"><div class="kc" id="advEst"></div><p class="note" id="advLine"></p><p class="note" id="advWarnK" hidden></p><p class="note" id="advWarnC" hidden></p><p class="note">Estimated burn uses the same rough calorie math as the player.</p><button class="btn" type="button" data-a="advstart">Start this workout</button><button class="btn ghost" type="button" data-a="advsave" style="margin-top:8px">Save plan</button><p class="note">Save plan keeps this workout on Today until you switch back.</p></div>`;
 }
 function openTimeSheet(){
   openModal(`<h3>Workout time</h3>${durationFields(workoutMinutes())}<button class="btn" data-a="setduration">Save</button><p class="note" style="margin:10px 0">This is your usual daily length. Your plan and quick start keep using it.</p><button class="set" type="button" data-a="advtoggle" aria-expanded="${advOpen?'true':'false'}" aria-controls="advpanel"><span>Advanced Customization<small>Calories, style, intervals, warm-up and stretch</small></span><span id="advchev">${advOpen?'▾':'›'}</span></button><div id="advpanel" class="adv-panel"${advOpen?'':' hidden'}>${advPanelHTML()}</div>`);
@@ -2533,23 +2717,24 @@ function refreshAdvPreview(){
       est.dataset.kcal=String(wo.kcal);
       est.dataset.mins=String(wo.mins);
       est.dataset.moves=String(wo.steps.length);
+      est.dataset.main=String(Math.max(0,Math.round((wo.mainSecs||0)/60)));
       est.innerHTML=`<div><b>${wo.mins}</b><small>MINUTES</small></div><div><b>${wo.kcal}</b><small>KCAL</small></div><div><b>${wo.steps.length}</b><small>MOVES</small></div>`;
     }
     const line=document.getElementById('advLine');
     if(line)line.textContent=`Warm-up ${wo.blocks.warm}s · Main ${wo.blocks.main}s · Stretch ${wo.blocks.stretch}s`;
-    setAdvNote('advWarnK',!!wo.overTarget,'Warm-up and stretch already cover most of this target.');
+    setAdvNote('advWarnK',!!wo.overTarget,'This is the closest these moves can get to the target.');
     setAdvNote('advWarnC',!!wo.capped,'This is as long as the move list allows, so it is shorter than the minutes you set.');
     const list=document.getElementById('advmoves');
-    if(list)list.innerHTML=wo.steps.map(s=>{
-      const key=s.warm?'warm':s.stretch?'stretch':'main';
-      const label=key==='warm'?'Warm-up':key==='stretch'?'Stretch':'Main';
-      return `<div class="hrow" data-sec="${key}" data-secs="${s.secs}" data-rest="${s.rest||0}" data-id="${s.ex.id}"><span>${label} · ${esc(s.ex.n)}</span><b>${s.secs}s</b></div>`;
-    }).join('');
-    if(a.drive==='kcal'){
-      const el=document.getElementById('advDuration');
-      const show=String(Math.max(1,Math.round((wo.mainSecs||0)/60)));
-      if(el&&el.value!==show)el.value=show;
+    if(list){
+      list.dataset.count=String(wo.steps.length);
+      list.innerHTML=advMoveRows(wo.steps);
     }
+    const el=document.getElementById('advDuration');
+    if(el&&a.drive==='kcal'){
+      const show=String(Math.max(0,Math.round((wo.mainSecs||0)/60)));
+      if(+el.max<+show)el.max=show;
+      if(el.value!==show)el.value=show;
+    }else if(el&&+el.max>180)el.max='180';
   }finally{advLock=false}
 }
 
@@ -2570,7 +2755,18 @@ Object.assign(ZHD.ui,{
   'By duration':'按时长',
   'By calories':'按热量',
   'Target calories':'目标热量',
-  'Pick a duration to see the estimated burn, or switch to By calories and the main workout grows or shrinks to meet the target.':'选择时长即可看到预计消耗；切换到按热量后，主训练会增减以达到目标。',
+  'Pick a duration to see the estimated burn, or switch to By calories and the workout matches that calorie target.':'选择时长即可看到预计消耗；切换到按热量后，训练会按该目标热量生成。',
+  'Save plan':'保存计划',
+  'Save plan keeps this workout on Today until you switch back.':'保存计划会把它留在今日，直到你改回去。',
+  'Saved to Today':'已保存到今日',
+  'Edit plan':'编辑计划',
+  'Daily plan':'每日计划',
+  'Back to your daily plan':'已回到每日计划',
+  'Custom':'自定义',
+  '+{n} more moves':'另外还有 {n} 个动作',
+  '{n} kcal':'{n} 千卡',
+  'Your saved plan. Edit it any time.':'这是你保存的计划，可以随时修改。',
+  'This is the closest these moves can get to the target.':'这些动作已经尽可能接近目标热量。',
   'Workout moves':'训练动作',
   'Intensity':'强度',
   'Low':'低','Medium':'中','High':'高',
@@ -3045,16 +3241,36 @@ function weekStrip(){
   return `<div class="week">${out.join('')}</div>`;
 }
 function seatCard(day){const on=!!(S.seat&&S.seat[day]);return `<button class="card seatc ${on?'on':''}" data-a="tseat" data-v="${day}"><span class="ic">🪑</span><span style="flex:1"><b>${on?'Seated workout is ON':'Seated workout'}</b><small>${on?'Tap to go back to your normal workout':'Low energy, tired, or on a plane? Tap for a sit-down session'}</small></span><span class="tog ${on?'on':''}" style="display:block;flex:none"></span></button>`}
+function customChips(wo){
+  const p=wo.plan||{};
+  const inten=(ADV_INT.find(x=>x.id===+p.intensity)||{}).n;
+  const target=p.drive==='kcal'?`${p.targetKcal} kcal`:`${p.duration} min`;
+  return [inten,target,p.work?`${p.work}s`:''].filter(Boolean).map(t=>`<span class="chip">${t}</span>`).join('')+zchips(wo);
+}
+function customInside(wo){
+  const parts=splitPreview(wo.steps,4,2);
+  const row=s=>`<div class="it"><div class="th" data-fig="${s.ex.id}"></div><span><b>${esc(s.ex.n)}</b><small>${s.secs}s${s.warm?' · warm-up':''}${s.stretch?' · stretch':''}</small></span></div>`;
+  const more=parts.hidden?`<div class="sub" data-more="${parts.hidden}" style="padding:8px 0">+${parts.hidden} more moves</div>`:'';
+  return `<div class="card" data-custom-inside="1"><b>What's inside</b><div class="sub" style="margin-top:2px">Your saved plan. Edit it any time.</div><div class="list" style="margin-top:6px">${parts.before.map(row).join('')}${more}${parts.after.map(row).join('')}</div></div>`;
+}
 function homeHTML(){
-  const day=nextDay(),wo=buildWorkout(day),t=totals(),hour=new Date().getHours();
+  const day=nextDay(),custom=hydrateCustom(S.customPlan),wo=custom||buildWorkout(day),t=totals(),hour=new Date().getHours();
   const greet=hour<12?'Good morning':hour<18?'Hello':'Good evening';
-  const ids=JSON.stringify(wo.steps.filter(s=>!s.warm).map(s=>s.ex.id).filter((v,i,a)=>a.indexOf(v)===i).slice(0,6));
+  const idPool=(custom?wo.steps:wo.steps.filter(s=>!s.warm)).map(s=>s.ex.id).filter((v,i,a)=>a.indexOf(v)===i);
+  const ids=JSON.stringify((idPool.length?idPool:wo.steps.map(s=>s.ex.id)).slice(0,6));
   const doneToday=S.log.some(l=>l.type!=='cool'&&ymd(l.ts)===ymd(Date.now()));
+  const info=TYPES[wo.type]||TI(wo.type)||{e:'✨'};
+  const heroTop=custom
+    ?`<div class="tag">Custom · ${info.e}</div><h2>${esc(wo.title)}</h2><div class="meta"><span>⏱ ${wo.mins} min</span><span>🏃 ${wo.steps.length} moves</span><span>🔥 ${wo.kcal} kcal</span></div><div class="chips">${customChips(custom)}</div>`
+    :`<div class="tag">DAY ${day} · ${TI(wo.type).e}</div><h2>${wo.title}</h2><div class="meta"><span>⏱ ~${wo.mins} min</span><span>🏃 ${wo.steps.length} moves</span><span>🔥 ~${wo.kcal} kcal</span></div><div class="chips">${zchips(wo)}</div>`;
+  const heroBtn=custom
+    ?`<button class="btn" data-a="startcustom">Start workout</button><p class="note hero-actions"><button type="button" class="demo-link" data-a="advsheet">Edit plan</button> · <button type="button" class="demo-link" data-a="customclear">Daily plan</button></p>`
+    :`<button class="btn" data-a="start" data-v="${day}">Start workout</button>`;
   return `<div class="pad"><div class="top"><div><div class="hi">${greet}${S.name?', '+esc(S.name):''} 👋</div><div class="sub">${doneToday?'Great job today! Bonus workout?':"Let's glow today"}</div></div><div class="pill pk">🔥 ${t.cur}</div></div>
-  <div class="card hero"><div class="figbox" data-hero='${ids}' style="border-radius:0"></div><div class="in"><div class="tag">DAY ${day} · ${TI(wo.type).e}</div><h2>${wo.title}</h2><div class="meta"><span>⏱ ~${wo.mins} min</span><span>🏃 ${wo.steps.length} moves</span><span>🔥 ~${wo.kcal} kcal</span></div><div class="chips">${zchips(wo)}</div><p class="note" style="margin:8px 0 10px">GlowFit is not medical advice. Consult a professional if needed, and stop if you feel pain.</p><button class="btn" data-a="start" data-v="${day}">Start workout</button></div></div>
+  <div class="card hero" ${custom?`data-custom="1" data-kcal="${wo.kcal}" data-mins="${wo.mins}" data-moves="${wo.steps.length}" data-title="${esc(wo.title)}"`:''}><div class="figbox" data-hero='${ids}' style="border-radius:0"></div><div class="in">${heroTop}<p class="note" style="margin:8px 0 10px">GlowFit is not medical advice. Consult a professional if needed, and stop if you feel pain.</p>${heroBtn}</div></div>
   <div class="row" style="margin-bottom:14px;flex-wrap:wrap"><button class="pill" data-a="timesheet">⏱ ${workoutMinutes()} min ▾</button><button class="pill" data-a="advsheet">Advanced Customization</button><button class="pill" data-a="levelsheet">${LEVELS[S.level-1].e} ${LEVELS[S.level-1].n} ▾</button><button class="pill" data-a="flexsheet">🤸 ${FLEX[S.flex-1].n}</button><button class="pill ${S.weights?'pk':''}" data-a="tweights">🏋️ Weights: ${S.weights?'On':'Off'}</button></div>
   ${seatCard(day)}${moveCard()}${weighNudge()}<div class="card"><b>This week</b><div style="margin-top:8px">${weekStrip()}</div></div>
-  ${insideHTML(day)}</div>`;
+  ${custom?customInside(custom):insideHTML(day)}</div>`;
 }
 function planHTML(){
   const nd=nextDay(),L=S.planLen||28,maxB=Math.ceil(730/L);
@@ -3519,12 +3735,15 @@ document.addEventListener('click',ev=>{
     case 'exinfo':exInfo(v);break;
     case 'medal':{const m=MEDALS.find(x=>x.id===v),un=S.medals[v];openModal(`<div style="text-align:center">${medalSVG(m,!un,120)}<h3 style="margin-top:6px">${m.n}</h3><p class="sub">${m.d}</p><p style="font-weight:800">${un?'🎉 Earned '+new Date(un).toLocaleDateString(S.lang==='zh'?(S.hant?'zh-TW':'zh-CN'):undefined):'Progress: '+Math.min(m.g,m.p(totals()))+' / '+m.g}</p><button class="btn ghost" data-a="close">Close</button></div>`);break}
     case 'timesheet':openTimeSheet();break;
-    case 'advsheet':advOpen=true;openTimeSheet();break;
+    case 'advsheet':advOpen=true;openTimeSheet();{const p=$('#advpanel');if(p)p.scrollIntoView({block:'nearest'})}break;
     case 'advtoggle':{advOpen=!advOpen;const p=$('#advpanel');if(p)p.hidden=!advOpen;const b=document.querySelector('[data-a=advtoggle]');if(b)b.setAttribute('aria-expanded',String(advOpen));const ch=$('#advchev');if(ch)ch.textContent=advOpen?'▾':'›';if(advOpen)refreshAdvPreview();break}
     case 'advdrive':{const a=readAdvForm();a.drive=v==='kcal'?'kcal':'time';S.adv=a;const dur=$('#advDuration');if(dur&&a.drive==='time')dur.value=String(a.duration);refreshAdvPreview();break}
     case 'advstyle':{const a=readAdvForm();if(ADV_STYLES.some(s=>s.id===v))a.style=v;S.adv=a;refreshAdvPreview();break}
     case 'advint':{const a=readAdvForm();const n=+v;if(n>=1&&n<=3)a.intensity=n;S.adv=a;refreshAdvPreview();break}
     case 'advstart':{if(disclaimerPending()){showDisclaimer();break}const a=readAdvForm();S.adv=a;save();const wo=buildAdvanced(nextDay());if(!wo.steps.length){toast('Could not build a workout with those settings.');break}ensureAudio();closeModal();lastWo=wo;startPlayer(wo,'work',res=>{lastRes=res;const nm=record(wo,res.secs,res.kcal,wo.type);showSummary(wo,res,nm)});break}
+    case 'advsave':{const a=readAdvForm();S.adv=a;const wo=buildAdvanced(nextDay());if(!wo.steps.length){toast('Could not build a workout with those settings.');break}S.customPlan=snapshotCustom(wo,a);save();closeModal();tab='home';render();toast('Saved to Today');break}
+    case 'customclear':delete S.customPlan;save();render();toast('Back to your daily plan');break;
+    case 'startcustom':{if(disclaimerPending()){showDisclaimer();break}const wo=hydrateCustom(S.customPlan);if(!wo||!wo.steps.length){toast('Could not build a workout with those settings.');break}ensureAudio();closeModal();lastWo=wo;startPlayer(wo,'work',res=>{lastRes=res;const nm=record(wo,res.secs,res.kcal,wo.type);showSummary(wo,res,nm)});break}
     case 'setduration':{const n=readDuration();if(n===null)break;S.duration=n;save();closeModal();render();break}
     case 'settime':S.tix=+v;save();closeModal();render();break;
     case 'levelsheet':pickSheet('Fitness level',LEVELS,S.level-1,'setlevel');break;
