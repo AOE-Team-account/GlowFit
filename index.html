@@ -281,6 +281,78 @@ html[data-mode=dark] .btn.ghost{background:var(--card);color:var(--ink)}
   .adv-styles,.adv-grid{grid-template-columns:1fr}
 }
 
+
+/* Larger screens. Phone widths stay on the rules above. */
+@media (min-width:700px) and (min-height:620px){
+  :root{--shell:min(920px,calc(100% - 32px))}
+  #app{max-width:var(--shell);margin-top:20px;min-height:calc(100vh - 20px);border-radius:28px 28px 0 0}
+  .nav{width:var(--shell)}
+  #app{padding-bottom:108px}
+  .pad{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;align-items:start}
+  .pad>*{min-width:0}
+  .pad>.top,.pad>.hero,.pad>.row,.pad>.grid,.pad>.mgrid,.pad>.srch,.pad>.tabs,.pad>.lib,.pad>.note,.pad>.stats,.pad>.card:has(>.list){grid-column:1 / -1}
+  .card>.list:has(>.it),.card>.list:has(>.it2){display:grid;grid-template-columns:1fr 1fr;column-gap:16px;align-items:start}
+  .card>.list>.sub,.card>.list>.btn,.card>.list>p{grid-column:1 / -1}
+  .grid{grid-template-columns:repeat(7,1fr)}
+  .mgrid{grid-template-columns:repeat(4,1fr)}
+  .lib{grid-template-columns:repeat(3,1fr)}
+  .hero{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(240px,.92fr);align-items:stretch}
+  .hero .figbox{display:flex;align-items:center;justify-content:center;min-height:100%}
+  .hero .figbox svg{width:100%;height:auto;max-height:460px}
+  .hero .in{min-width:0;display:flex;flex-direction:column;justify-content:center}
+  #app[data-screen=style] .pad{grid-template-columns:minmax(240px,.86fr) minmax(0,1.14fr)}
+  #app[data-screen=style] .pad>.figbox{grid-column:1;grid-row:2 / span 12;align-self:start;position:sticky;top:16px}
+  #app[data-screen=style] .pad>.figbox svg{width:100%;height:auto;max-height:calc(100vh - 150px)}
+  #app[data-screen=style] .pad>:not(.top):not(.figbox){grid-column:2}
+  #app[data-screen=lib] .pad>.card{grid-column:1 / -1}
+  .gf-nutrition{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;align-items:start;padding:18px 18px 8px}
+  .gf-nutrition>*{min-width:0}
+  .gf-nutrition>h1,.gf-nutrition>.note,.gf-nutrition>.btn,.gf-nutrition>form,.gf-nutrition>.card:only-of-type{grid-column:1 / -1}
+  .sheet{width:min(740px,calc(100% - 28px));max-height:min(88vh,920px)}
+  .sheet .list:has(>.it),.sheet .list:has(>.it2){display:grid;grid-template-columns:1fr 1fr;column-gap:14px;align-items:start}
+  .sheet .list:has(>.it)>.btn,.sheet .list:has(>.it)>.sub,.sheet .list:has(>.it)>p,.sheet .list:has(>.it2)>.btn,.sheet .list:has(>.it2)>.sub,.sheet .list:has(>.it2)>p{grid-column:1 / -1}
+  .adv-styles:not(.adv-int){grid-template-columns:repeat(3,1fr)}
+  .adv-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  #layer:has(.player){background:rgba(43,34,52,.42);pointer-events:auto}
+  .player{top:18px;right:auto;bottom:18px;left:50%;transform:translateX(-50%);width:min(760px,calc(100% - 32px));max-width:none;border-radius:28px;box-shadow:0 18px 50px rgba(43,34,52,.28)}
+  .player:not(:has(.figbox)){top:50%;bottom:auto;width:min(560px,calc(100% - 32px));max-height:calc(100vh - 36px);transform:translate(-50%,-50%)}
+  .player .figbox{max-height:48vh}
+  .player .figbox svg{max-height:48vh;margin:0 auto}
+  .ring{width:156px;height:156px}
+  .ring svg{width:156px;height:156px}
+  .ring b{font-size:48px}
+  #app.onboarding{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(230px,.78fr);align-items:start;gap:8px 16px;padding:8px 16px 24px 0;max-width:var(--shell)}
+  #app.onboarding>.ob{grid-column:1;grid-row:1;width:auto;min-height:calc(100vh - 48px)}
+  .onb-backup{grid-column:2;grid-row:1;order:0;align-self:start;margin:22px 0 0;position:sticky;top:20px}
+}
+@media (min-width:1000px) and (min-height:620px){
+  :root{--shell:min(1200px,calc(100% - 40px))}
+  .mgrid{grid-template-columns:repeat(5,1fr)}
+  .lib{grid-template-columns:repeat(4,1fr)}
+  .hero .figbox svg{max-height:520px}
+  .ob .zg{grid-template-columns:repeat(4,1fr)}
+  .ob .grow:has(>.opt){display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+  .ob .grow>.opt{margin:0}
+  .sheetbg{align-items:center;padding:24px 16px}
+  .sheet{width:min(920px,calc(100% - 48px));max-height:min(860px,calc(100vh - 40px));border-radius:28px}
+  .sheet:has(>.opt){display:grid;grid-template-columns:1fr 1fr;column-gap:10px;align-content:start}
+  .sheet:has(>.opt)>.grab,.sheet:has(>.opt)>h3,.sheet:has(>.opt)>.sub,.sheet:has(>.opt)>p,.sheet:has(>.opt)>.btn,.sheet:has(>.opt)>.row,.sheet:has(>.opt)>.zg,.sheet:has(>.opt)>.note{grid-column:1 / -1}
+  .player:has(.figbox){width:min(1120px,calc(100% - 36px));bottom:18px;top:18px;max-height:none;transform:translateX(-50%);display:grid;grid-template-columns:minmax(0,1.2fr) minmax(240px,.8fr);grid-auto-rows:auto;align-items:center;align-content:center;column-gap:18px;overflow:auto}
+  .player:has(.figbox)>.ptop,.player:has(.figbox)>.ctl,.player:has(.figbox)>.next{grid-column:1 / -1}
+  .player:has(.figbox)>.figbox{grid-column:1;grid-row:2 / span 7;align-self:stretch;max-height:none;min-height:260px;height:auto}
+  .player:has(.figbox)>.figbox svg{max-height:none;height:100%;width:100%}
+  .player:has(.figbox) .ring{width:176px;height:176px}
+  .player:has(.figbox) .ring svg{width:176px;height:176px}
+  .player:has(.figbox) .ring b{font-size:54px}
+  .ctl button{width:62px;height:62px}
+  .ctl button.big{width:84px;height:84px}
+}
+@media (min-width:1500px) and (min-height:700px){
+  :root{--shell:min(1320px,calc(100% - 80px))}
+  .mgrid{grid-template-columns:repeat(6,1fr)}
+  .lib{grid-template-columns:repeat(5,1fr)}
+  .sheet{width:min(1000px,calc(100% - 64px))}
+}
 </style>
 </head>
 <body>
@@ -3501,7 +3573,7 @@ function renderOnb(){
   if(st===5)b=`<div class="ob">${back}${dots}<h1>How long each day?</h1><p class="sub">Switch whenever you like.</p><div class="grow" style="padding-top:14px">${durationFields(ob.duration||25)}</div><button class="btn" data-a="obnext" ${ob.tix!=null?'':'style="opacity:.4"'}>Continue</button></div>`;
   if(st===6){const u=ob.unit;b=`<div class="ob">${back}${dots}<h1>Your weight &amp; goal</h1><p class="sub">Used for calorie estimates and your weight log. Stays on this device.</p><div class="grow" style="padding-top:14px"><div class="seg" style="margin-bottom:14px"><button class="${u==='kg'?'on':''}" data-a="obunit" data-v="kg">kg</button><button class="${u==='lb'?'on':''}" data-a="obunit" data-v="lb">lb</button></div><div class="sub" style="margin-bottom:4px">Current weight (${u})</div><input class="tx" id="obcur" inputmode="decimal" value="${esc(ob.cur)}" placeholder="e.g. ${u==='kg'?'62':'137'}"><div class="sub" style="margin:14px 0 4px">Goal weight (${u})</div><input class="tx" id="obgoal" inputmode="decimal" value="${esc(ob.goal)}" placeholder="e.g. ${u==='kg'?'55':'121'}"></div><button class="btn" data-a="obnext">Build my plan</button><button class="btn ghost" style="margin-top:10px" data-a="obskipw">Skip for now</button></div>`}
   if(st===7){b=`<div class="ob"><div class="grow" style="text-align:center;padding-top:40px"><div style="font-size:60px">🎀</div><h1>Your plan is ready${ob.name?', '+esc(ob.name):''}!</h1><p class="sub" style="margin-bottom:18px">A new workout every day, targeting ${ob.zones.map(z=>ZONES[z].n.toLowerCase()).join(', ')}.</p><div style="text-align:left">${dayTypes().map((t,i)=>`<div class="card" style="padding:10px 14px;margin-bottom:8px;display:flex;gap:12px;align-items:center"><b style="color:var(--pk)">Day ${i+1}</b><span style="font-weight:800">${TI(t).e} ${TI(t).n}</span></div>`).join('')}</div><p class="note">…then the cycle repeats and gets a little harder each week.</p></div><button class="btn" data-a="obfinish">Start Day 1</button></div>`}
-  const app=$('#app');app.classList.add('onboarding');
+  const app=$('#app');app.classList.add('onboarding');app.dataset.screen='onboarding';
   app.innerHTML=b+onboardingBackupHTML(st);mountAll(app);ensureDisclaimer();
 }
 
@@ -3539,6 +3611,7 @@ function nav(){return `<div class="nav">${[['home','🏠','Today'],['plan','📅
 function render(){
   if(!S.setup){renderOnb();return}
   $('#app').classList.remove('onboarding');
+  $('#app').dataset.screen=tab;
   let b='';
   if(tab==='home')b=homeHTML();if(tab==='plan')b=planHTML();if(tab==='medals')b=medalsHTML();if(tab==='me')b=meHTML();if(tab==='style')b=styleHTML();if(tab==='lib')b=libHTML();if(tab==='nutrition')b=nutritionHTML();
   $('#app').innerHTML=b+(tab==='lib'?'':nav());mountAll($('#app'));if(tab==='nutrition')mealTick();ensureDisclaimer();
