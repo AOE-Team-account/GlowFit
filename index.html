@@ -127,6 +127,18 @@ h1,h2,h3{margin:0;line-height:1.15}
 .ob{padding:22px 20px 30px;min-height:100vh;display:flex;flex-direction:column}
 .ob h1{font-size:28px;font-weight:900;margin:10px 0 6px}
 .ob .grow{flex:1}
+#app.onboarding{padding-bottom:0}
+.onb-backup{margin:16px 20px 0;padding:14px 16px;border:1px solid var(--line);border-radius:20px;background:var(--card);align-self:start}
+.onb-backup summary{font-weight:900;cursor:pointer;color:var(--ink)}
+.onb-backup textarea{height:68px;margin-top:8px;background:var(--bg);resize:vertical;display:block}
+.onb-backup .btn{margin-top:8px;width:100%}
+@media(min-width:800px){
+ #app.onboarding{max-width:820px;display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);align-items:start;gap:16px;padding-right:16px}
+ .onb-backup{grid-column:2;grid-row:1;margin:24px 0;position:sticky;top:24px}
+ #app.onboarding>.ob{grid-column:1;grid-row:1}
+}
+@media(max-width:799px){#app.onboarding{display:flex;flex-direction:column}.onb-backup{order:-1;align-self:stretch}#app.onboarding>.ob{min-height:calc(100vh - 72px);width:100%}}
+
 .dots{display:flex;gap:6px;margin-bottom:6px}
 .dots i{height:5px;flex:1;border-radius:9px;background:var(--track)}
 .dots i.on{background:var(--pk)}
@@ -2027,7 +2039,7 @@ const MET={cardio:7,hiit:9,pilates:3.5,warm:3,stretch:2.3};
 
 /* ================= STATE ================= */
 const LS='glowfit.v1';let mem=null;
-const fresh=()=>({v:1,disclaimerAccepted:false,setup:false,name:'',zones:[],level:1,flex:1,tix:2,sound:true,voice:false,log:[],done:{},medals:{},flags:{},wt:{unit:'kg',goal:null,start:null,entries:[]},lang:'en',gender:'x',style:'auto',weights:false,theme:'pink',demoSite:'auto',seat:{},hant:false,planLen:28,swaps:{},av:{...AV0}});
+const fresh=()=>({v:1,disclaimerAccepted:false,setup:false,name:'',zones:[],level:1,flex:1,tix:2,sound:true,voice:false,keepAwake:true,log:[],done:{},medals:{},flags:{},wt:{unit:'kg',goal:null,start:null,entries:[]},lang:'en',gender:'x',style:'auto',weights:false,theme:'pink',demoSite:'auto',seat:{},hant:false,planLen:28,swaps:{},av:{...AV0}});
 function migratePlan(state){
   if(!Array.isArray(state.legacyPlanDays))state.legacyPlanDays=[...new Set([
     ...Object.keys(state.done||{}),...Object.keys(state.swaps||{}).filter(day=>Object.keys(state.swaps[day]||{}).length)
@@ -3489,7 +3501,8 @@ function renderOnb(){
   if(st===5)b=`<div class="ob">${back}${dots}<h1>How long each day?</h1><p class="sub">Switch whenever you like.</p><div class="grow" style="padding-top:14px">${durationFields(ob.duration||25)}</div><button class="btn" data-a="obnext" ${ob.tix!=null?'':'style="opacity:.4"'}>Continue</button></div>`;
   if(st===6){const u=ob.unit;b=`<div class="ob">${back}${dots}<h1>Your weight &amp; goal</h1><p class="sub">Used for calorie estimates and your weight log. Stays on this device.</p><div class="grow" style="padding-top:14px"><div class="seg" style="margin-bottom:14px"><button class="${u==='kg'?'on':''}" data-a="obunit" data-v="kg">kg</button><button class="${u==='lb'?'on':''}" data-a="obunit" data-v="lb">lb</button></div><div class="sub" style="margin-bottom:4px">Current weight (${u})</div><input class="tx" id="obcur" inputmode="decimal" value="${esc(ob.cur)}" placeholder="e.g. ${u==='kg'?'62':'137'}"><div class="sub" style="margin:14px 0 4px">Goal weight (${u})</div><input class="tx" id="obgoal" inputmode="decimal" value="${esc(ob.goal)}" placeholder="e.g. ${u==='kg'?'55':'121'}"></div><button class="btn" data-a="obnext">Build my plan</button><button class="btn ghost" style="margin-top:10px" data-a="obskipw">Skip for now</button></div>`}
   if(st===7){b=`<div class="ob"><div class="grow" style="text-align:center;padding-top:40px"><div style="font-size:60px">🎀</div><h1>Your plan is ready${ob.name?', '+esc(ob.name):''}!</h1><p class="sub" style="margin-bottom:18px">A new workout every day, targeting ${ob.zones.map(z=>ZONES[z].n.toLowerCase()).join(', ')}.</p><div style="text-align:left">${dayTypes().map((t,i)=>`<div class="card" style="padding:10px 14px;margin-bottom:8px;display:flex;gap:12px;align-items:center"><b style="color:var(--pk)">Day ${i+1}</b><span style="font-weight:800">${TI(t).e} ${TI(t).n}</span></div>`).join('')}</div><p class="note">…then the cycle repeats and gets a little harder each week.</p></div><button class="btn" data-a="obfinish">Start Day 1</button></div>`}
-  $('#app').innerHTML=b;mountAll($('#app'));ensureDisclaimer();
+  const app=$('#app');app.classList.add('onboarding');
+  app.innerHTML=b+onboardingBackupHTML(st);mountAll(app);ensureDisclaimer();
 }
 
 /* ================= SCREENS ================= */
@@ -3525,6 +3538,7 @@ function avCode(){return btoa(unescape(encodeURIComponent(JSON.stringify({glowfi
 function nav(){return `<div class="nav">${[['home','🏠','Today'],['plan','📅','Plan'],['medals','🏅','Medals'],['style','🎀','Style'],['nutrition','🍽️','Nutrition'],['me','👤','Me']].map(([k,e,l])=>`<button class="${tab===k?'on':''}" data-a="tab" data-v="${k}"><span>${e}</span>${l}</button>`).join('')}</div>`}
 function render(){
   if(!S.setup){renderOnb();return}
+  $('#app').classList.remove('onboarding');
   let b='';
   if(tab==='home')b=homeHTML();if(tab==='plan')b=planHTML();if(tab==='medals')b=medalsHTML();if(tab==='me')b=meHTML();if(tab==='style')b=styleHTML();if(tab==='lib')b=libHTML();if(tab==='nutrition')b=nutritionHTML();
   $('#app').innerHTML=b+(tab==='lib'?'':nav());mountAll($('#app'));if(tab==='nutrition')mealTick();ensureDisclaimer();
@@ -3609,6 +3623,7 @@ function meHTML(){
   <button class="set" data-a="stylesheet"><span>Workout style<small>${{auto:'Auto',sculpt:'Sculpt & tone',power:'Strong & muscular',mix:'Balanced mix'}[S.style]||'Auto'}${S.style==='auto'?' ('+{sculpt:'Sculpt & tone',power:'Strong & muscular',mix:'Balanced mix'}[styleOf()]+')':''}</small></span>›</button>
   <div class="set"><span>Weights today<small>Include dumbbell moves (everything else is no-equipment)</small></span><button class="tog ${S.weights?'on':''}" data-a="tweights"></button></div>
   <button class="set" data-a="namesheet"><span>Your name<small>${S.name?esc(S.name):'Not set'}</small></span>›</button>
+  <div class="set"><span>Keep screen awake<small>While GlowFit is open (supported browsers)</small></span><button role="switch" aria-label="Keep screen awake" aria-checked="${S.keepAwake!==false}" class="tog ${S.keepAwake!==false?'on':''}" data-a="twake"></button></div>
   <div class="set"><span>Beeps</span><button class="tog ${S.sound?'on':''}" data-a="tsound"></button></div>
   <button class="set" data-a="installsheet"><span>Add to Home Screen</span>›</button>
   <div class="set"><span>Voice coach<small>Reads out exercise names</small></span><button class="tog ${S.voice?'on':''}" data-a="tvoice"></button></div></div>
@@ -3679,10 +3694,75 @@ async function installAndroid(button){
   }
   if (button.isConnected) installGuide('android');
 }
+Object.assign(ZHD.ui,{
+  'Already have a backup code?':'已有备份代码？',
+  'Restore your saved plan and progress without starting over.':'恢复已保存的计划和进度，无需重新开始。',
+  'Backup code':'备份代码','Restore backup':'恢复备份',
+  '@Paste your backup code here':'@在此粘贴备份代码',
+  'Backup restored ✓':'备份已恢复 ✓',
+  'Keep screen awake':'保持屏幕常亮',
+  'While GlowFit is open (supported browsers)':'在 GlowFit 打开时（支持的浏览器）',
+  'The timer keeps counting when you switch apps. Tap Finish when you are done.':'切换应用时计时仍会继续。完成后点击结束。',
+  'Your workout timer keeps counting when you switch apps.':'切换应用时训练计时仍会继续。',
+  'Allow pop-ups to watch the demo without leaving your workout.':'请允许弹出窗口，以便在不离开训练的情况下观看示范。',
+  'That code did not work. Please check it and try again.':'该代码无法使用，请检查后重试。'
+});
+function onboardingBackupHTML(st){
+  return `<aside class="onb-backup"><details ${st===0||matchMedia('(min-width:800px)').matches?'open':''}>
+  <summary>Already have a backup code?</summary><p class="note" style="margin:8px 0 0">Restore your saved plan and progress without starting over.</p>
+  <label class="sub" for="obBackup">Backup code</label><textarea class="tx" id="obBackup" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste your backup code here"></textarea>
+  <button class="btn ghost sm" data-a="obrestore">Restore backup</button><div id="obBackupMsg" class="note" role="status" style="margin-top:6px"></div>
+  </details></aside>`;
+}
+function backupObject(code){
+  const o=JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+  const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  if(!obj(o)||o.v!==1||typeof o.setup!=='boolean')throw Error('Invalid backup');
+  for(const k of ['log','zones'])if(k in o&&!Array.isArray(o[k]))throw Error('Invalid backup');
+  for(const k of ['done','medals','flags','wt','swaps','av','seat'])if(k in o&&!obj(o[k]))throw Error('Invalid backup');
+  if(o.wt&&(!Array.isArray(o.wt.entries)||!['kg','lb'].includes(o.wt.unit)))throw Error('Invalid backup');
+  if(o.level!=null&&![1,2,3].includes(o.level)||o.flex!=null&&![1,2,3].includes(o.flex))throw Error('Invalid backup');
+  if(o.zones&&o.zones.some(z=>!Object.hasOwn(ZONES,z)))throw Error('Invalid backup');
+  if(o.name!=null&&typeof o.name!=='string')throw Error('Invalid backup');
+  return o;
+}
+function restoreBackup(inputId,msgId){
+  const msg=document.getElementById(msgId);
+  let restored;
+  try{
+    restored=migratePlan(backupObject(document.getElementById(inputId).value));
+    restored.av={...AV0,...(restored.av||{})};
+  }catch(e){if(msg)msg.textContent=trs('That code did not work. Please check it and try again.');return}
+  restored.disclaimerAccepted=S.disclaimerAccepted===true||restored.disclaimerAccepted===true;
+  S=restored;checkpointTimers();tab='home';planBlock=null;applyTheme();save();closeModal();render();syncWakeLock();toast(trs('Backup restored ✓'));window.scrollTo(0,0);
+}
 function backupSheet(){
   const code=btoa(unescape(encodeURIComponent(JSON.stringify(S))));
   openModal(`<h3>Backup &amp; restore</h3><p class="sub" style="margin:0 0 8px">Copy this code somewhere safe. Paste it on another device to continue your plan.</p><textarea class="tx" id="bk" readonly>${code}</textarea><button class="btn sm" data-a="copybk" style="margin:8px 0 14px">Copy code</button><p class="sub" style="margin:0 0 6px">Restore from a code:</p><textarea class="tx" id="rs" placeholder="Paste code here"></textarea><button class="btn ghost sm" data-a="restore" style="margin-top:8px">Restore</button><div id="bkmsg" class="note" style="margin-top:8px"></div>`);
 }
+
+/* ================= FOREGROUND SCREEN WAKE LOCK ================= */
+let screenLock=null,wakePending=false;
+async function syncWakeLock(){
+  const wanted=()=>S.keepAwake!==false&&!document.hidden;
+  if(!wanted()){
+    if(screenLock){const old=screenLock;screenLock=null;try{await old.release()}catch(e){}}
+    return;
+  }
+  if(!navigator.wakeLock||screenLock&&!screenLock.released||wakePending)return;
+  wakePending=true;
+  try{
+    const lock=await navigator.wakeLock.request('screen');
+    if(!wanted()){await lock.release();return}
+    screenLock=lock;
+    lock.addEventListener('release',()=>{if(screenLock===lock)screenLock=null});
+  }catch(e){/* Browser or OS can deny the request; retry on next interaction or resume. */}
+  finally{wakePending=false}
+}
+document.addEventListener('pointerdown',syncWakeLock,{passive:true});
+document.addEventListener('keydown',syncWakeLock);
+document.addEventListener('visibilitychange',syncWakeLock);
+window.addEventListener('pageshow',syncWakeLock);
 
 /* ================= PLAYER ================= */
 let P=null;
@@ -3699,31 +3779,58 @@ function startPlayer(wo,kind,onEnd){
   steps.forEach((s,i)=>{if(s.k!=='work')s.other=!!steps[i+1]?.other});
   P={wo,kind,steps,i:-1,left:0,paused:false,last:0,workT:0,kcal:0,onEnd,timer:null};
   P.timer=setInterval(tick,200);
-  setStep(0);
+  setStep(0);checkpointTimers();
 }
-function setStep(i){
-  P.i=i;P.cur=P.steps[i];if(P.cur.halfway)P.cur.other=false;P.left=P.cur.secs;P.last=performance.now();P.lastSec=null;
-  renderPlayer();
+// Time is measured against wall-clock timestamps, not callback counts.
+function setStep(i,now=Date.now(),quiet=false){
+  P.i=i;P.cur=P.steps[i];if(P.cur.halfway)P.cur.other=false;P.left=P.cur.secs;P.last=now;P.lastSec=null;
+  if(!quiet){renderPlayer();announceStep();checkpointTimers()}
+}
+function announceStep(){
+  if(document.hidden||P.paused)return;
   if(P.cur.k==='work'){beep(880,.25);say(stepName(P.cur))}
   else if(P.cur.k==='rest'){beep(520,.15);say('Rest. Next, '+stepName(P.cur))}
-  else say(P.kind==='cool'?'Starting stretches. Let’s slow it down.':'Get ready')
+  else say(P.kind==='cool'?'Starting stretches. Let’s slow it down.':'Get ready');
 }
 function advance(){if(P.i+1>=P.steps.length)return endPlayer(true);setStep(P.i+1)}
-function tick(){
-  if(!P||P.paused)return;const now=performance.now(),dt=Math.min(P.left,(now-P.last)/1000);P.last=now;P.left-=dt;
-  if(P.cur.k==='work'){const lvl=Math.min(3,Math.max(1,(P.wo&&P.wo.level)||S.level));P.workT+=dt;P.kcal+=dt*metOf(P.cur.ex)*kgNow()/3600*[.9,1,1.1][lvl-1]}
-  if(P.cur.halfway&&!P.cur.other&&P.left<=P.cur.secs/2&&P.left>0){
-    P.cur.other=true;
+function tick(now=Date.now()){
+  if(!P||P.paused)return;
+  let remaining=Math.max(0,(now-P.last)/1000),changed=false;
+  P.last=now;
+  // Consume the entire elapsed interval, including any skipped work/rest steps.
+  while(P){
+    const dt=Math.min(Math.max(0,P.left),remaining);
+    P.left=Math.max(0,P.left-dt);remaining-=dt;
+    if(P.cur.k==='work'){const lvl=Math.min(3,Math.max(1,(P.wo&&P.wo.level)||S.level));P.workT+=dt;P.kcal+=dt*metOf(P.cur.ex)*kgNow()/3600*[.9,1,1.1][lvl-1]}
+    if(P.left<=1e-8){
+      if(P.i+1>=P.steps.length){endPlayer(true);return}
+      setStep(P.i+1,now,true);changed=true;
+      if(remaining>0||P.left<=0)continue;
+    }
+    break;
+  }
+  const switched=P.cur.halfway&&!P.cur.other&&P.left<=P.cur.secs/2&&P.left>0;
+  if(switched)P.cur.other=true;
+  if(changed){renderPlayer();announceStep()}
+  if(switched){
     const stage=$('#layer .player-demo');
     if(stage)stage.dataset.mirror='true';
     const name=$('#layer .pname');
     if(name)name.textContent=trs(stepName(P.cur));
     const cue=$('#sideCue');
     if(cue){cue.hidden=false;cue.textContent=trs('Switch sides')}
-    beep(1050,.16);beep(1500,.28,.19);say('Switch sides');
+    if(!document.hidden){beep(1050,.16);beep(1500,.28,.19);say('Switch sides')}
   }
-  const sec=Math.ceil(P.left);if(sec!==P.lastSec){P.lastSec=sec;if(sec>0&&sec<=3)beep(660,.12);if(P.cur.k==='work'&&sec===Math.floor(P.cur.secs/2)&&P.cur.secs>=30&&!P.cur.halfway)say('Halfway')}
-  if(P.left<=0)advance();else updTimer();
+  const sec=Math.ceil(P.left);
+  if(sec!==P.lastSec){
+    P.lastSec=sec;
+    if(!document.hidden&&!changed){
+      if(sec>0&&sec<=3)beep(660,.12);
+      if(P.cur.k==='work'&&sec===Math.floor(P.cur.secs/2)&&P.cur.secs>=30&&!P.cur.halfway)say('Halfway');
+    }
+  }
+  updTimer();
+  if(changed||switched)checkpointTimers();
 }
 function updTimer(){
   const c=document.getElementById('tnum'),r=document.getElementById('tring');if(!c)return;
@@ -3795,13 +3902,13 @@ function demoURL(move,site){
   return 'https://www.baidu.com/s?wd='+encodeURIComponent(query);
 }
 async function openDemo(move){
-  const preferred=demoSite();
+  const preferred=demoSite(),wasWorkout=!!P;
   // Reserve the new tab during the click if Automatic needs to wait for an IP lookup.
   const destination=window.open('about:blank','_blank');
   if(destination)destination.opener=null;
   const site=preferred==='auto'?((await resolveDemoCountry())==='CN'?'xiaohongshu':'youtube'):preferred;
   const url=demoURL(move,site);
-  if(!destination)window.location.assign(url);
+  if(!destination){if(wasWorkout)toast(trs('Allow pop-ups to watch the demo without leaving your workout.'));else window.location.assign(url);}
   else if(!destination.closed)destination.location.replace(url);
 }
 const ytBtn=e=>`<div style="text-align:center;margin:2px 0 6px"><button class="pill" data-a="pyt" data-v="${e.id}">▶ Watch real-life demo</button></div>`;
@@ -3815,9 +3922,10 @@ function renderPlayer(){
   else main=`${playerDemo(c)}<div class="pname">${stepName(c)}</div><div class="ptip">${e.tip}${P.kind==='cool'&&S.flex===1&&e.m?`<br><span style="color:#2a9d85">Gentle option: ${e.m}</span>`:''}</div>${ytBtn(e)}<div class="ring"><svg width="128" height="128"><circle cx="64" cy="64" r="56" fill="none" stroke="var(--track)" stroke-width="10"/><circle id="tring" cx="64" cy="64" r="56" fill="none" stroke="var(--pk)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${L}" stroke-dashoffset="0"/></svg><b id="tnum">${c.secs}</b></div>`;
   $('#layer').innerHTML=`<div class="player ${isRest?'rest':''}"><div class="ptop"><button class="x" data-a="quitask">✕</button><div class="prog"><i id="pbar" style="width:0"></i></div><span class="sub" style="font-size:12px;white-space:nowrap">${label}</span></div>${main}<div class="ctl"><button data-a="pprev">⏮</button><button class="big" data-a="ppause">${P.paused?'▶':'⏸'}</button><button data-a="pnext">⏭</button></div>${next&&!isRest&&c.k!=='ready'?`<div class="next"><div class="th" data-fig="${next.ex.id}" data-mirror="${!!next.other}"></div><span><small>NEXT UP</small>${stepName(next)}</span></div>`:''}</div>`;
   mountAll($('#layer'));updTimer();
+  if(P.paused)figs.forEach(f=>f.paused=true);
 }
 function endPlayer(completed){
-  clearInterval(P.timer);const p=P;P=null;try{speechSynthesis.cancel()}catch(e){}
+  clearInterval(P.timer);const p=P;P=null;checkpointTimers();try{speechSynthesis.cancel()}catch(e){}
   $('#layer').innerHTML='';
   if(completed){
     p.onEnd({secs:Math.round(p.workT),kcal:Math.round(p.kcal)});
@@ -3914,11 +4022,11 @@ function actSheet(){
   const a=ACTS.find(x=>x.k===A.k),du=S.wt.unit==='lb'?'mi':'km',hasW=S.wt.entries.length>0;
   openModal(`<h3>${a.e} ${a.n}</h3><div class="seg" style="margin-bottom:12px">${a.lv.map((l,i)=>`<button class="${A.i===i?'on':''}" data-a="actlv" data-v="${i}">${l[0]}</button>`).join('')}</div><div class="row"><div style="flex:1"><div class="sub">Minutes</div><input class="tx" id="amin" inputmode="numeric" value="${A.mins}" placeholder="30"></div><div style="flex:1"><div class="sub">Distance (${du}, optional)</div><input class="tx" id="adist" inputmode="decimal" value="${A.dist}" placeholder="–"></div></div><div class="card" style="margin:14px 0;text-align:center;padding:12px"><div class="sub">Estimated burn</div><div class="wbig" id="akc">${actKcal()} <small style="font-size:14px">kcal</small></div><div class="note">${hasW?'Based on your weight ('+fmtW(kgNow())+') and effort.':'Using a default weight of 60 kg. Add your weight for better estimates.'} Wearables can differ.</div></div><button class="btn" data-a="actsave">Save activity</button><button class="btn ghost" style="margin-top:10px" data-a="acttimer">⏱ Use a timer instead</button>`);
 }
-const elapsedAT=()=>AT.acc+(AT.run?Date.now()-AT.t0:0);
+const elapsedAT=()=>AT.acc+(AT.run?Math.max(0,Date.now()-AT.t0):0);
 function updActTimer(){const s=Math.floor(elapsedAT()/1000),el=document.getElementById('attm');if(el)el.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function renderTimer(){
   const a=ACTS.find(x=>x.k===AT.k);
-  $('#layer').innerHTML=`<div class="player"><div class="ptop"><button class="x" data-a="attcancel">✕</button><div style="flex:1;text-align:center;font-weight:900">${a.e} ${a.n}</div><span style="width:38px"></span></div><div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="tm" id="attm">0:00</div><div class="sub" style="text-align:center;padding:0 20px">Keep GlowFit open while you move. Tap Finish to save the time and see your calories.</div></div><div class="ctl"><button class="big" data-a="atpause" id="atbtn">⏸</button></div><button class="btn" style="margin-top:16px" data-a="atfinish">Finish</button></div>`;
+  $('#layer').innerHTML=`<div class="player"><div class="ptop"><button class="x" data-a="attcancel">✕</button><div style="flex:1;text-align:center;font-weight:900">${a.e} ${a.n}</div><span style="width:38px"></span></div><div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="tm" id="attm">0:00</div><div class="sub" style="text-align:center;padding:0 20px">The timer keeps counting when you switch apps. Tap Finish when you are done.</div></div><div class="ctl"><button class="big" data-a="atpause" id="atbtn">⏸</button></div><button class="btn" style="margin-top:16px" data-a="atfinish">Finish</button></div>`;
   updActTimer();
 }
 function moveCard(){
@@ -4057,6 +4165,7 @@ document.addEventListener('click',ev=>{
     case 'zset':{const z=S.zones.length?S.zones.slice():Object.keys(ZONES);S.zones=z.includes(v)?(z.length>1?z.filter(x=>x!==v):z):[...z,v];save();zoneSheet();render();break}
     case 'namesheet':openModal(`<h3>Your name</h3><input class="tx" id="nm" maxlength="20" value="${esc(S.name)}"><div style="height:12px"></div><button class="btn" data-a="setname">Save</button>`);break;
     case 'setname':S.name=$('#nm').value.trim();save();closeModal();render();break;
+    case 'twake':S.keepAwake=S.keepAwake===false;save();syncWakeLock();render();break;
     case 'tsound':S.sound=!S.sound;save();render();break;
     case 'tseat':{const d=+v;S.seat=S.seat||{};if(S.seat[d])delete S.seat[d];else S.seat[d]=1;save();render();toast(S.seat[d]?'Seated workout ready 🪑':'Back to your normal workout');break}
     case 'tweights':S.weights=!S.weights;save();render();toast(S.weights?'Weights moves included 🏋️':'Bodyweight only');break;
@@ -4078,9 +4187,10 @@ document.addEventListener('click',ev=>{
     case 'install-ios':installGuide('ios');break;
     case 'backup':backupSheet();break;
     case 'copybk':{const ta=$('#bk');ta.select();let ok=false;try{navigator.clipboard.writeText(ta.value).then(()=>{$('#bkmsg').textContent='Copied!'},()=>{$('#bkmsg').textContent='Select the code and copy it manually.'});ok=true}catch(e){}if(!ok)$('#bkmsg').textContent='Select the code and copy it manually.';break}
-    case 'restore':{try{const o=JSON.parse(decodeURIComponent(escape(atob($('#rs').value.trim()))));if(!o||o.v!==1)throw 0;S=migratePlan(o);S.av={...AV0,...(S.av||{})};applyTheme();save();closeModal();tab='home';render()}catch(e){$('#bkmsg').textContent='That code did not work. Please check it and try again.'}break}
+    case 'restore':restoreBackup('rs','bkmsg');break;
+    case 'obrestore':if(disclaimerPending()){showDisclaimer();break}restoreBackup('obBackup','obBackupMsg');break;
     case 'resetask':confirmBox('Reset everything?','This deletes all progress, medals and settings on this device.','Yes, reset','reset');break;
-    case 'reset':S=fresh();applyTheme();save();ob={step:0,name:'',zones:[],level:null,flex:null,tix:null,unit:'kg',cur:'',goal:''};closeModal();tab='home';planBlock=null;render();break;
+    case 'reset':S=fresh();checkpointTimers();applyTheme();save();ob={step:0,name:'',zones:[],level:null,flex:null,tix:null,unit:'kg',cur:'',goal:''};closeModal();tab='home';planBlock=null;render();break;
     case 'start':{if(disclaimerPending()){showDisclaimer();break}ensureAudio();closeModal();const d=+v;if(d>nextDay())break;const wo=buildWorkout(d);lastWo=wo;
       startPlayer(wo,'work',res=>{lastRes=res;const nm=record(wo,res.secs,res.kcal,wo.type);showSummary(wo,res,nm)});break}
     case 'startcool':{const wo=lastWo,cw=buildCool(wo);startPlayer(cw,'cool',res=>{const nm=record(wo,res.secs,res.kcal,'cool');showCoolDone(cw,res,nm)});break}
@@ -4090,13 +4200,13 @@ document.addEventListener('click',ev=>{
       else if(v==='-1'&&S.level<3)el.innerHTML=`<button class="btn sm ghost" data-a="lvlchg" data-v="1" style="margin-bottom:12px">Make it harder next time</button>`;
       else el.innerHTML=`<div class="sub" style="margin-bottom:12px">Thanks! We'll keep it steady.</div>`;break}
     case 'lvlchg':{const nl=S.level+(+v);if(nl>S.level)S.flags.lvl=1;S.level=nl;const nm=evalMedals();save();$('#fbmsg').innerHTML=`<div class="sub" style="margin-bottom:12px">Done! Now at ${LEVELS[S.level-1].n}. ${nm.length?'🏅 New medal: '+nm[0].n:''}</div>`;break}
-    case 'quitask':{if(P){P.paused=true;figs.forEach(f=>f.paused=true)}confirmBox('Quit workout?','Your progress for this session will not be saved.','Quit','quit');break}
-    case 'quit':closeModal();endPlayer(false);break;
+    case 'quitask':{if(P&&!P.paused)tick();if(!P)break;P.paused=true;figs.forEach(f=>f.paused=true);checkpointTimers();confirmBox('Quit workout?','Your progress for this session will not be saved.','Quit','quit');break}
+    case 'quit':closeModal();if(P)endPlayer(false);break;
     case 'demo':ev.preventDefault();openDemo(byId[v]);break;
-    case 'pyt':{const e=byId[v];if(P&&!P.paused){P.paused=true;P.userPaused=true;P.last=performance.now();figs.forEach(f=>f.paused=true);try{speechSynthesis.cancel()}catch(x){}const pb=document.querySelector('[data-a=ppause]');if(pb)pb.textContent='▶'}toast('Paused. Tap ▶ when you are back');openDemo(e);break}
-    case 'ppause':P.paused=!P.paused;P.userPaused=P.paused;P.last=performance.now();figs.forEach(f=>f.paused=P.paused);document.querySelector('[data-a=ppause]').textContent=P.paused?'▶':'⏸';break;
-    case 'pnext':advance();break;
-    case 'pprev':{let j=P.i-1;while(j>0&&P.steps[j].k!=='work')j--;setStep(Math.max(0,j));break}
+    case 'pyt':{const e=byId[v];openDemo(e);break}
+    case 'ppause':{if(!P)break;if(!P.paused)tick();if(!P)break;P.paused=!P.paused;P.userPaused=P.paused;P.last=Date.now();figs.forEach(f=>f.paused=P.paused);document.querySelector('[data-a=ppause]').textContent=P.paused?'▶':'⏸';checkpointTimers();break}
+    case 'pnext':if(P){if(!P.paused)tick();if(P)advance()}break;
+    case 'pprev':{if(!P)break;let j=P.i-1;while(j>0&&P.steps[j].k!=='work')j--;setStep(Math.max(0,j));break}
     case 'libmore':libLim+=48;{const y=scrollY;render();scrollTo(0,y)}break;
     case 'libtg':libTg=v;libLim=48;render();break;
     case 'libpos':libPos=v;libLim=48;render();break;
@@ -4117,15 +4227,15 @@ document.addEventListener('click',ev=>{
       const nm=evalMedals();save();closeModal();render();toast(a.e+' '+kcal+' kcal logged');if(nm.length)setTimeout(()=>toastMedal(nm),600);break}
     case 'actdel':confirmBox('Delete this activity?','It will be removed from your calories and totals.','Delete','actdelok',v);break;
     case 'actdelok':S.log=S.log.filter(l=>String(l.ts)!==v);save();closeModal();render();break;
-    case 'acttimer':{A.mins=($('#amin')||{value:''}).value;closeModal();AT={k:A.k,acc:0,run:true,t0:Date.now()};renderTimer();AT.iv=setInterval(updActTimer,500);break}
-    case 'atpause':{if(AT.run){AT.acc+=Date.now()-AT.t0;AT.run=false}else{AT.t0=Date.now();AT.run=true}document.getElementById('atbtn').textContent=AT.run?'⏸':'▶';break}
-    case 'atfinish':{const m=Math.max(1,Math.round(elapsedAT()/60000));clearInterval(AT.iv);A.mins=String(m);AT=null;$('#layer').innerHTML='';actSheet();break}
-    case 'attcancel':clearInterval(AT.iv);AT=null;$('#layer').innerHTML='';break;
+    case 'acttimer':{A.mins=($('#amin')||{value:''}).value;closeModal();AT={k:A.k,acc:0,run:true,t0:Date.now()};renderTimer();AT.iv=setInterval(updActTimer,500);checkpointTimers();break}
+    case 'atpause':{if(AT.run){AT.acc+=Date.now()-AT.t0;AT.run=false}else{AT.t0=Date.now();AT.run=true}document.getElementById('atbtn').textContent=AT.run?'⏸':'▶';checkpointTimers();break}
+    case 'atfinish':{const m=Math.max(1,Math.round(elapsedAT()/60000));clearInterval(AT.iv);A.mins=String(m);AT=null;checkpointTimers();$('#layer').innerHTML='';actSheet();break}
+    case 'attcancel':clearInterval(AT.iv);AT=null;checkpointTimers();$('#layer').innerHTML='';break;
     case 'health':healthSheet();break;
     case 'copyhl':{const ta=$('#hl');ta.select();let ok=false;try{navigator.clipboard.writeText(ta.value).then(()=>{$('#hlmsg').textContent='Copied!'},()=>{$('#hlmsg').textContent='Select the text and copy it manually.'});ok=true}catch(e){}if(!ok)$('#hlmsg').textContent='Select the text and copy it manually.';break}
     case 'obunit':obReadW();ob.unit=v;ob.cur='';ob.goal='';renderOnb();break;
     case 'obskipw':ob.cur='';ob.goal='';ob.step=7;renderOnb();break;
-    case 'plus20':P.left+=20;P.cur.secs+=20;updTimer();break;
+    case 'plus20':if(P){P.left+=20;P.cur.secs+=20;updTimer();checkpointTimers()}break;
   }
 });
 document.addEventListener('input',ev=>{const t=ev.target;
@@ -4134,11 +4244,56 @@ document.addEventListener('input',ev=>{const t=ev.target;
   if(t.id==='amin'||t.id==='adist'){A.mins=($('#amin')||{value:''}).value;A.dist=($('#adist')||{value:''}).value;const k=$('#akc');if(k)k.innerHTML=actKcal()+' <small style="font-size:14px">kcal</small>'}
 });
 // closing the quit dialog resumes the workout
-new MutationObserver(()=>{if(P&&P.paused&&!$('#modal').innerHTML&&!P.userPaused){P.paused=false;P.last=performance.now();figs.forEach(f=>f.paused=false)}}).observe($('#modal'),{childList:true});
+new MutationObserver(()=>{if(P&&P.paused&&!$('#modal').innerHTML&&!P.userPaused){P.paused=false;P.last=Date.now();figs.forEach(f=>f.paused=false);checkpointTimers()}}).observe($('#modal'),{childList:true});
+// A hidden tab may stop receiving callbacks entirely; reconcile on returning.
+// Session-only checkpoint survives a reload/discard of the same browser tab.
+const TIMER_SESSION_KEY='glowfit.activeTimer.v1';
+function checkpointTimers(){
+  try{
+    if(P){
+      const {wo,kind,steps,i,left,paused,userPaused,last,workT,kcal}=P;
+      sessionStorage.setItem(TIMER_SESSION_KEY,JSON.stringify({v:1,player:{wo,kind,steps,i,left,paused,userPaused,last,workT,kcal},lastWo}));
+    }else if(AT){
+      const {k,acc,run,t0}=AT;
+      sessionStorage.setItem(TIMER_SESSION_KEY,JSON.stringify({v:1,activity:{k,acc,run,t0},A}));
+    }else sessionStorage.removeItem(TIMER_SESSION_KEY);
+  }catch(e){}
+}
+function recoverTimers(){
+  if(!S.setup||disclaimerPending())return;
+  let snapshot;
+  try{snapshot=JSON.parse(sessionStorage.getItem(TIMER_SESSION_KEY)||'null')}catch(e){return}
+  if(!snapshot||snapshot.v!==1)return;
+  if(snapshot.player){
+    const p=snapshot.player;
+    if(!Array.isArray(p.steps)||!p.steps[p.i]||!Number.isFinite(p.left)||!Number.isFinite(p.last)||!p.wo||!['work','cool'].includes(p.kind)){checkpointTimers();return}
+    lastWo=snapshot.lastWo||p.wo;
+    P={...p,cur:p.steps[p.i],lastSec:null,timer:null,onEnd:res=>{
+      if(p.kind==='cool'){const nm=record(lastWo,res.secs,res.kcal,'cool');showCoolDone(p.wo,res,nm)}
+      else{lastRes=res;const nm=record(p.wo,res.secs,res.kcal,p.wo.type);showSummary(p.wo,res,nm)}
+    }};
+    // A quit-confirmation pause has no dialog after a reload; treat it as a manual pause.
+    if(P.paused)P.userPaused=true;
+    P.timer=setInterval(tick,200);renderPlayer();if(!P.paused)tick();checkpointTimers();
+  }else if(snapshot.activity&&snapshot.A&&ACTS.some(a=>a.k===snapshot.activity.k)){
+    A=snapshot.A;AT={...snapshot.activity,iv:null};
+    renderTimer();$('#atbtn').textContent=AT.run?'⏸':'▶';AT.iv=setInterval(updActTimer,500);checkpointTimers();
+  }
+}
+function reconcileTimers(){
+  if(P&&!P.paused)tick();
+  if(AT)updActTimer();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconcileTimers();else{if(P&&!P.paused)tick();checkpointTimers()}});
+window.addEventListener('pagehide',checkpointTimers);
+window.addEventListener('pageshow',reconcileTimers);
+window.addEventListener('focus',reconcileTimers);
 function toastMedal(list){openModal(medalPop(list)+`<button class="btn" data-a="close">Awesome</button>`)}
 
 applyTheme();
 render();
+recoverTimers();
+syncWakeLock();
 </script>
 </body>
 </html>
