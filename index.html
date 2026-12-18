@@ -239,8 +239,11 @@ html[data-mode=dark] .btn.ghost{background:var(--card);color:var(--ink)}
 .orbit-demo{cursor:grab;touch-action:pan-y;user-select:none}
 .orbit-demo:active{cursor:grabbing}
 .demo-link{appearance:none;border:0;background:none;color:var(--pk);font:inherit;text-decoration:underline;padding:0;cursor:pointer}
-.orbit-demo:not(.th):not(.lib .orbit-demo){touch-action:none}
+.orbit-demo:not(.th):not(.lib .orbit-demo),
+.orbit-demo:not(.th):not(.lib .orbit-demo) svg{touch-action:none;overscroll-behavior:contain}
 .orbit-demo:focus-visible{outline:2px solid var(--pk);outline-offset:2px}
+.orbit-tip{position:absolute;left:0;right:0;bottom:7px;margin:0;z-index:2;pointer-events:none;text-align:center;font-size:11px;line-height:1.25;font-weight:800;color:var(--mut)}
+.orbit-tip span{display:inline-block;max-width:calc(100% - 16px);padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--figbg1) 88%,transparent);box-shadow:0 1px 3px rgba(var(--shrgb),.16)}
 #sideCue{text-align:center;font-weight:800;margin:.25rem 0}
 .gf-fields{display:grid;gap:.65rem;margin:12px 0}
 .gf-fields[hidden]{display:none !important}
@@ -639,30 +642,65 @@ function mirroredProp(st){
 function mount(host,ex){
   if(!clips[ex.id])return false;
   const old=views.get(host);
-  const svg=el('svg',{viewBox:'0 0 640 524',width:'100%',height:'100%','aria-hidden':'true'});
+  const svg=el('svg',{viewBox:'0 0 640 524',width:'100%',height:'100%','aria-hidden':'true','pointer-events':'none'});
   host.replaceChildren(svg);
   host.classList.add('orbit-demo');
   host.tabIndex=0;
   host.setAttribute('role','img');
   host.setAttribute('aria-label',trs(ex.n)+'. '+trs('Drag or use arrow keys to rotate'));
+  if(!host.classList.contains('th')&&!host.closest('.lib')){
+    const tip=document.createElement('p'),label=document.createElement('span');
+    tip.className='orbit-tip';label.textContent=trs('Drag to view different angles');tip.appendChild(label);host.appendChild(tip);
+  }
   const v={svg,ex,avatar:avatar(),clip:prepare(ex.id),yaw:old?.yaw??(ex.pos==='st'||ex.pos==='ch'?-32:-62),pitch:old?.pitch??9,visible:true,time:0,painted:0};
   views.set(host,v);
   visible.observe(host);
+  const scrollable=()=>host.classList.contains('th')||!!host.closest('.lib');
+  if(!host.dataset.orbitBound){
+    host.dataset.orbitBound='1';
+    let touch=null;
+    host.addEventListener('touchstart',e=>{
+      if(e.touches.length!==1){touch=null;return}
+      const t=e.touches[0];
+      touch={x:t.clientX,y:t.clientY,lock:scrollable()?0:1};
+    },{passive:true});
+    host.addEventListener('touchmove',e=>{
+      if(!touch||e.touches.length!==1)return;
+      const t=e.touches[0];
+      if(!touch.lock){
+        const dx=t.clientX-touch.x,dy=t.clientY-touch.y;
+        if(Math.hypot(dx,dy)<8)return;
+        touch.lock=Math.abs(dx)>Math.abs(dy)?1:-1;
+      }
+      if(touch.lock===1&&e.cancelable)e.preventDefault();
+    },{passive:false});
+    host.addEventListener('touchend',()=>{touch=null},{passive:true});
+    host.addEventListener('touchcancel',()=>{touch=null},{passive:true});
+  }
   host.onpointerdown=e=>{
     if(e.button!==0)return;
-    v.drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+    v.drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false,type:e.pointerType,claim:scrollable()?0:1};
   };
   host.onpointermove=e=>{
     const d=v.drag;
-    if(!d||d.id!==e.pointerId)return;
+    if(!d||d.id!==e.pointerId||d.claim<0)return;
+    if(!d.claim){
+      const sx=e.clientX-d.sx,sy=e.clientY-d.sy;
+      if(Math.hypot(sx,sy)<8)return;
+      if(Math.abs(sy)>Math.abs(sx)){d.claim=-1;return}
+      d.claim=1;
+    }
     const dx=e.clientX-d.x,dy=e.clientY-d.y;
-    if(!d.moved&&Math.hypot(dx,dy)<4)return;
-    if(!d.moved){host.setPointerCapture(e.pointerId);d.moved=true}
-    v.yaw-=dx*.9;v.pitch=Math.max(-75,Math.min(75,v.pitch+dy*.8));d.x=e.clientX;d.y=e.clientY;v.painted=0;
+    if(!d.moved&&Math.hypot(dx,dy)<2)return;
+    if(!d.moved){d.moved=true;try{host.setPointerCapture(e.pointerId)}catch(err){}}
+    const touch=d.type==='touch'||d.type==='pen';
+    v.yaw-=dx*(touch?2.15:1.35);v.pitch=Math.max(-75,Math.min(75,v.pitch+dy*(touch?1.85:1.15)));d.x=e.clientX;d.y=e.clientY;v.painted=0;
   };
-  host.onpointerup=host.onpointercancel=host.onlostpointercapture=()=>{
+  host.onpointerup=host.onpointercancel=e=>{
+    if(v.drag&&e&&e.pointerId!=null&&v.drag.id!==e.pointerId)return;
     if(v.drag?.moved){v.dragUntil=performance.now()+350;v.drag=null}else v.drag=null;
   };
+  host.onlostpointercapture=null;
   host.onclick=e=>{if(performance.now()<v.dragUntil){e.preventDefault();e.stopPropagation()}};
   host.onkeydown=e=>{
     const delta={ArrowLeft:[-15,0],ArrowRight:[15,0],ArrowUp:[0,12],ArrowDown:[0,-12]}[e.key];
@@ -700,7 +738,7 @@ function draw(ts){
     if(!paused)v.time+=Math.min(100,ts-(v.last??ts))/1000;
     v.last=ts;
     const mirror=host.dataset.mirror==='true';
-    if(v.mirror===mirror&&v.painted&&(paused||ts-v.painted<(host.classList.contains('th')?100:32)))continue;
+    if(!v.drag&&v.mirror===mirror&&v.painted&&(paused||ts-v.painted<(host.classList.contains('th')?100:32)))continue;
     v.painted=ts;v.mirror=mirror;clip=v.clip;
     cam.yaw=v.yaw;cam.pitch=v.pitch;cam.zoom=225/(SC*clip.radius);
     cam.t=clip.center.slice();if(mirror)cam.t[0]*=-1;B=basis();
@@ -3099,6 +3137,7 @@ function loadSavedIntoEditor(){
 Object.assign(ZHD.ui,{
   'System':'跟随系统','Light':'浅色','Dark':'深色','Nutrition':'饮食',
   'Drag or use arrow keys to rotate':'拖动或使用方向键旋转',
+  'Drag to view different angles':'拖动查看不同角度',
   'Switch sides':'换另一侧',
   'Starting stretches. Let’s slow it down.':'开始拉伸。让我们慢下来。',
   'Stretches done. Feeling a little looser?':'拉伸完成。感觉放松一点了吗？',
